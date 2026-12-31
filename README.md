@@ -1,42 +1,23 @@
-# Bootstrap Component 1
+# Move It, a Bootstrap exercise
 
-A responsive website project built using Bootstrap, featuring a modern dark mode design. This project was created following a web development course curriculum.
+The start page of an invented moving company in dark mode, built in May 2025 while following a web development course.
 
-**Live Demo:** [https://krrish41.github.io/bootstrap-comp1/](https://krrish41.github.io/bootstrap-comp1/)
+Open it: https://krrish41.github.io/bootstrap-comp1/
 
-## About
+![The dark start page with the heading and a photo of two movers](.github/screenshot.png)
 
-This project is a demonstration of foundational Bootstrap skills. It showcases how to quickly build a responsive, visually appealing webpage using Bootstrap's utility classes and grid system, specifically tailored for a dark theme.
+It uses these parts of Bootstrap 5.3: a navigation bar that folds up on a phone, a row of three features, a carousel with three photos, a form, buttons and a toast.
 
-## Features
+Move It doesn't exist. The buttons and the postcode form only show a note that nothing was sent.
 
-- **Dark Mode UI**: Clean, modern dark aesthetic.
-- **Responsive Layout**: Adapts perfectly to mobile, tablet, and desktop screens using Bootstrap's grid.
-- **Component Integration**: Utilizes various built-in Bootstrap components (like buttons, cards, and navigation).
-- **Utility Classes**: Leverages Bootstrap utilities for spacing, typography, and alignment.
+## Run it
 
-## Technologies Used
+```bash
+git clone https://github.com/Krrish41/bootstrap-comp1.git
+```
 
-- **HTML5** — Semantic page structure
-- **CSS3** — Custom styling tweaks
-- **Bootstrap 5** — Core CSS framework for layout and components
-
-## Getting Started
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/Krrish41/bootstrap-comp1.git
-   cd bootstrap-comp1
-   ```
-
-2. Open `index.html` in your preferred modern web browser.
-
-No build tools or Node dependencies are required — it's a completely static site that loads Bootstrap via CDN.
-
-## Credits
-
-This project was built following the curriculum of a comprehensive Web Development course.
+Open `index.html` in a browser. Bootstrap is loaded from a CDN, so you need internet.
 
 ## License
 
-This project is open source and available under the MIT License.
+My code is under the [MIT License](LICENSE).
