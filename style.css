@@ -9,7 +9,6 @@
 :root {
     --page: #f6b3c3;
     --ink: #5c0a14;
-    --deep: #47070f;
     --light: #ffe3e0;
     --action: #ffc24a;
 }
@@ -29,6 +28,7 @@ button,
 a {
     color: inherit;
     font: inherit;
+    text-decoration: none;
 }
 
 button {
@@ -211,8 +211,6 @@ canvas {
 
 .tour {
     width: 4rem;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
 }
 
 .widths {
@@ -392,7 +390,11 @@ footer {
     gap: 0.5rem 2rem;
     padding: 1.25rem clamp(1.25rem, 6vw, 7rem);
     color: var(--light);
-    background: var(--deep);
+    background: var(--ink);
+}
+
+footer a:hover {
+    color: var(--action);
 }
 
 /* Bootstrap works in here. */
