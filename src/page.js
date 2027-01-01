@@ -452,7 +452,7 @@ find(".copy").addEventListener("click", async (event) => {
     } catch {
         // Without the right to the clipboard the text is marked, ready to copy by hand.
         getSelection().selectAllChildren(find(".markup code"));
-        button.textContent = "Marked, copy it now";
+        button.textContent = "Selected, copy it now";
     }
     setTimeout(() => { button.textContent = "Copy the markup"; }, 2000);
 });
