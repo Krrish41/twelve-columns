@@ -344,11 +344,12 @@ h2 {
 .markup-buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem 1.5rem;
+    gap: 0.75rem;
     margin-top: 1.75rem;
 }
 
-.copy {
+.markup-buttons button {
+    min-width: 13.5rem;
     min-height: 48px;
     padding: 0 1.25rem;
     color: var(--ink);
@@ -357,14 +358,8 @@ h2 {
     border-radius: 10px;
 }
 
-.copy:hover {
+.markup-buttons button:hover {
     background: #ffd584;
-}
-
-.reset {
-    min-height: 48px;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
 }
 
 pre {
