@@ -9,7 +9,7 @@ function drawFlat(canvas, { pageColor }) {
         return `rgb(${mixed.join(" ")})`;
     }
 
-    function draw({ camera, list, width, depth, stands, lettering, chosen }) {
+    function draw({ camera, list, width, depth, stands, lettering, marks, arrow }) {
         const at = (x, y, z) => {
             const seen = toScreen(camera, x, y, z);
             return [((seen.x + 1) / 2) * canvas.width, ((1 - seen.y) / 2) * canvas.height];
@@ -32,12 +32,34 @@ function drawFlat(canvas, { pageColor }) {
             const left = -edge + (width * i) / 12;
             area(i % 2 ? "#e4533a" : "#d23a2c", at(left, 0, 0), at(left + width / 12, 0, long));
         }
-        if (chosen) {
-            const column = width / 12;
-            pen.globalAlpha = 0.45;
-            area("#ffcd80", at(-edge + chosen.from * column, 0, chosen.back), at(-edge + chosen.start * column, 0, chosen.front));
+        const column = width / 12;
+        const strip = (color, level, start, end, back, front) => {
+            pen.globalAlpha = level;
+            area(color, at(-edge + start * column, 0, back), at(-edge + end * column, 0, front));
             pen.globalAlpha = 1;
-            area("#ffcd80", at(-edge + chosen.start * column, 0, chosen.back), at(-edge + chosen.end * column, 0, chosen.front));
+        };
+        if (marks) {
+            const { back, front, glow, offset, landing } = marks;
+            glow.forEach((level, i) => strip("#ffcd80", level, i, i + 1, back, front));
+            if (offset) strip("#ffcd80", 0.45, offset.from, offset.start, back, front);
+            if (landing) {
+                const [x, y] = at(-edge + landing.start * column, 0, landing.back);
+                const [right, low] = at(-edge + landing.end * column, 0, landing.front);
+                pen.strokeStyle = "#fff3ea";
+                pen.lineWidth = 6 * scale;
+                pen.strokeRect(x, y, right - x, low - y);
+            }
+        }
+        if (arrow) {
+            const point = (along, aside) => at(arrow.x + arrow.way * along, 0, arrow.z + aside);
+            pen.globalAlpha = arrow.level;
+            pen.fillStyle = "#ffc24a";
+            pen.beginPath();
+            for (const [along, aside] of [[-1, -6], [1, -6], [1, -20], [2, 0], [1, 20], [1, 6], [-1, 6]]) {
+                pen.lineTo(...point(along === 2 ? arrow.half : along * (arrow.half - (along > 0 ? 28 : 0)), aside));
+            }
+            pen.fill();
+            pen.globalAlpha = 1;
         }
         const [letters, numbers] = signs;
         const from = at(-lettering.width / 2, lettering.bottom + lettering.height, 0);
@@ -46,7 +68,7 @@ function drawFlat(canvas, { pageColor }) {
         const tall = Math.min(38, (width / 12) * 0.95) * scale;
         const cell = numbers.width / 12;
         for (let i = 0; i < 12; i++) {
-            const [x, y] = at(-edge + (width * (i + 0.5)) / 12, 0, depth + APRON / 2);
+            const [x, y] = at(-edge + (width * (i + 0.5)) / 12, 0, long - NUMBERS);
             pen.drawImage(numbers, i * cell, 0, cell, numbers.height, x - tall / 2, y - tall / 2, tall, tall);
         }
 
@@ -65,8 +87,8 @@ function drawFlat(canvas, { pageColor }) {
         pen.restore();
         // What is closer to the eye comes later, piece by piece.
         const near = ({ y, z }) => y * Math.sin(camera.tilt) + z * Math.cos(camera.tilt);
-        const sorted = list.filter(({ isWall }) => !isWall).sort((a, b) => stands[a.piece].z - stands[b.piece].z || a.piece - b.piece || near(a) - near(b));
-        for (const part of sorted) drawPart(part, at, scale);
+        const sorted = list.filter(({ isWall, isHandle }) => !isWall && !isHandle).sort((a, b) => stands[a.piece].z - stands[b.piece].z || a.piece - b.piece || near(a) - near(b));
+        for (const part of [...sorted, ...list.filter(({ isHandle }) => isHandle)]) drawPart(part, at, scale);
     }
 
     function drawPart({ shape, x, y, z, w, h, d, color, radius, taper = 1, turn, glow }, at, scale) {

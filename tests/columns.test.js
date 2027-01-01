@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
-const { BREAKPOINTS, FURNITURE, breakpointAt, classesOf, activeClasses, withColumns, withOffset, markupOf } = require("../src/columns.js");
+const { BREAKPOINTS, FURNITURE, breakpointAt, classesOf, activeClasses, placesAt, startsFor, withStart, withColumns, withOffset, markupOf } = require("../src/columns.js");
 
 const css = readFileSync(join(__dirname, "..", "vendor", "bootstrap-grid.min.css"), "utf8");
 const piece = { id: "sofa", name: "Sofa", depth: 1, cols: [12, 12, 7, 7, 5, 5], offset: [0, 0, 1, 0, 0, 0] };
@@ -55,6 +55,25 @@ test("one step there and one back gives the same markup", () => {
             const there = withColumns(start, at, start.cols[at] + 1);
             assert.equal(markupOf([withColumns(there, at, start.cols[at])]), markupOf([start]));
         }
+    }
+});
+
+test("a piece can be moved only to free columns, and nothing else moves with it", () => {
+    for (let at = 0; at < 6; at++) {
+        const before = placesAt(FURNITURE, at);
+        FURNITURE.forEach((_, i) => {
+            const starts = startsFor(FURNITURE, i, at);
+            assert.ok(starts.includes(before[i].start), "its own place counts");
+            for (const start of starts) {
+                const after = placesAt(withStart(FURNITURE, i, at, start), at);
+                assert.deepEqual(after.toSpliced(i, 1), before.toSpliced(i, 1));
+                assert.equal(after[i].start, start);
+                const others = before.filter(({ row }, k) => k !== i && row === before[i].row);
+                assert.ok(others.every((other) => after[i].end <= other.start || after[i].start >= other.end));
+                assert.equal(markupOf(withStart(withStart(FURNITURE, i, at, start), i, at, before[i].start)), markupOf(FURNITURE));
+            }
+        });
+        assert.ok(FURNITURE.some((_, i) => startsFor(FURNITURE, i, at).length > 1), `something can be moved at ${BREAKPOINTS[at].name}`);
     }
 });
 

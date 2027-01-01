@@ -63,13 +63,27 @@ h1 {
     clip-path: inset(50%);
 }
 
+.purpose {
+    position: absolute;
+    top: clamp(12px, 2.4vh, 28px);
+    right: 1rem;
+    left: 1rem;
+    max-width: 62rem;
+    margin: 0 auto;
+    font-size: clamp(1.0625rem, 1.5vw, 1.5rem);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+    text-wrap: balance;
+}
+
 canvas {
     display: block;
     width: 100%;
     height: 100%;
 }
 
-.stage > :not(h1, noscript) {
+.stage > :not(h1, .purpose, noscript) {
     visibility: hidden;
 }
 
@@ -94,12 +108,15 @@ canvas {
     left: 0;
     padding: 0;
     border-radius: 12px;
-    cursor: grab;
     pointer-events: auto;
     touch-action: pan-y;
 }
 
-.piece:active {
+.piece.movable {
+    cursor: grab;
+}
+
+.piece.carried {
     cursor: grabbing;
 }
 
@@ -139,32 +156,18 @@ canvas {
     outline: none;
 }
 
-.wall svg {
+/* The handle itself is part of the room. This is the place where the hand finds it. */
+.wall-grip {
     position: absolute;
-    top: -30px;
-    left: -30px;
-    width: 60px;
-    height: 60px;
-    padding: 14px;
-    fill: none;
-    stroke: var(--light);
-    stroke-width: 2.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    background: var(--ink);
-    border-radius: 50%;
+    left: -32px;
+    width: 64px;
+    height: max(64px, var(--tall) + 24px);
+    border-radius: 16px;
+    transform: translateY(-50%);
 }
 
-.wall:hover svg,
-.wall.held svg {
-    color: var(--ink);
-    stroke: var(--ink);
-    background: var(--action);
-}
-
-.wall:focus-visible svg {
+.wall:focus-visible .wall-grip {
     outline: 3px solid var(--ink);
-    outline-offset: 3px;
 }
 
 .wall-label {
@@ -403,6 +406,13 @@ footer a:hover {
     pointer-events: none;
 }
 
+/* The panel for the chosen piece takes the place of the sentence. On a phone it lies below the room. */
+@media (orientation: landscape) {
+    .has-chosen .purpose {
+        visibility: hidden;
+    }
+}
+
 @media (orientation: portrait) {
     .editor {
         top: auto;
@@ -430,14 +440,6 @@ footer a:hover {
 
     .stepper button:first-of-type {
         margin-left: -14px;
-    }
-
-    .wall svg {
-        top: -24px;
-        left: -24px;
-        width: 48px;
-        height: 48px;
-        padding: 11px;
     }
 }
 

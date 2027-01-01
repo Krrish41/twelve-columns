@@ -1,10 +1,11 @@
 // Looks into the room from the front and above. x is 0 in the middle of the room, z is 0 at the back wall.
 
 const WALL = { height: 300, thick: 14 };
-const APRON = 62;       // the strip of floor in front of the furniture, with the numbers of the columns
+const APRON = 70;       // the strip of floor in front of the furniture, with the numbers of the columns
+const NUMBERS = 26;     // from its front edge to the middle of the numbers
 const ZOOM = Math.tan((13 * Math.PI) / 180);
 
-const tiltFor = ({ width, height }) => ((width < height ? 50 : 43) * Math.PI) / 180;
+const tiltFor = ({ width, height }) => ((width < height ? 54 : 47) * Math.PI) / 180;
 
 // free: the part of the picture that the room may fill, in px.
 function fitCamera(size, free, width, depth, flat) {

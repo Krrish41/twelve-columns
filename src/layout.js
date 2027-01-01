@@ -2,13 +2,13 @@
 // so the real markup lies in a hidden frame, and the frame gets the width of the room.
 
 function openLayout(frame, pieces) {
-    const heights = pieces.map(({ depth }, i) => `.row > :nth-child(${i + 1}) { height: ${depth}px }`).join("\n");
+    const heights = pieces.map(({ depth }, i) => `.row > :nth-child(${i + 1}) { height: ${depth + PATH}px }`).join("\n");
     return new Promise((done, fail) => {
         frame.addEventListener("error", fail);
         frame.addEventListener("load", () => done(createLayout(frame)), { once: true });
         frame.srcdoc = `<!DOCTYPE html><html lang="en"><head><title>The markup of the room</title>
             <link rel="stylesheet" href="vendor/bootstrap-grid.min.css">
-            <style>body { margin: 0; overflow: hidden }\n${heights}</style></head><body>${markupOf(pieces)}</body></html>`;
+            <style>* { box-sizing: border-box } body { margin: 0; overflow: hidden }\n${heights}</style></head><body>${markupOf(pieces)}</body></html>`;
     });
 }
 
@@ -22,16 +22,18 @@ function createLayout(frame) {
                 elements[i].className = classesOf(piece).map(({ text }) => text).join(" ");
             });
         },
-        // Everything in px, measured from the left back corner of the room. Without the padding of the column.
+        // Everything in px, measured from the left back corner of the room. Without the padding of the column and the path.
         read(width) {
             frame.style.width = `${width}px`;
+            const room = page.querySelector(".container-fluid").getBoundingClientRect();
             const places = elements.map((element) => {
                 const { left, right, top, height } = element.getBoundingClientRect();
                 const { paddingLeft, paddingRight } = frame.contentWindow.getComputedStyle(element);
                 const x = left + parseFloat(paddingLeft);
-                return { x, z: top, width: right - parseFloat(paddingRight) - x, depth: height };
+                return { x, z: top, width: right - parseFloat(paddingRight) - x, depth: height - PATH };
             });
-            return { width, depth: page.querySelector(".container-fluid").getBoundingClientRect().height, places };
+            // Sometimes the frame still has its old width at this moment. Then the page has to ask again.
+            return { width: room.width, depth: room.height, places, isLate: Math.abs(room.width - width) > 1 };
         },
     };
 }

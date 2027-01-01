@@ -1,14 +1,15 @@
 // Connects the room with the page: pulling the wall, choosing furniture, the tour at the start, the markup.
 
 const PAGE_COLOR = "#f6b3c3";
-const HEIGHTS = { shelf: 206, plant: 180, piano: 150, sofa: 112, lamp: 202, armchair: 128, table: 104, cat: 52 };
-const KNOB_HEIGHT = 120;
+const HEIGHTS = { shelf: 206, plant: 180, piano: 150, sofa: 112, lamp: 202, table: 104, cat: 52 };
 const TOUR_TIME = 1000;
-const TOUR_REST = 1050;
+const TOUR_REST = 700;
+const BECKON_TIME = 2800;
 
 const find = (selector) => document.querySelector(selector);
 const stage = find(".stage");
 const wall = find(".wall");
+const purpose = find(".purpose");
 const editor = find(".editor");
 const tourButton = find(".tour");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -22,7 +23,13 @@ let camera = null;
 let pull = null;          // { from, to, start, time }
 let tour = [];
 let tourTimer = 0;
-let hasNewClasses = false;
+let starts = [];          // for each piece the columns at which it could begin
+let near = null;          // the piece under the pointer
+let carried = null;       // { i, landing }
+let isWallNear = false;
+let hint = "wall";        // what the room still shows: first how to pull the wall, then that furniture can be moved
+let hintStart = 0;
+let isShown = true;
 let needsLayout = true;
 let queued = false;
 let last = 0;
@@ -44,31 +51,92 @@ function frame(now) {
         const part = Math.min(1, (now - pull.start) / pull.time);
         width = pull.from + (pull.to - pull.from) * (part < 0.5 ? 2 * part * part : 1 - 2 * (1 - part) ** 2);
         needsLayout = true;
-        if (part === 1) {
-            pull = null;
-            if (tour.length) tourTimer = setTimeout(nextStop, TOUR_REST);
-            else endTour();
-        }
+        if (part === 1) pull = null;
     }
-    if (needsLayout) update(now);
+    // A carried piece belongs to the hand, not to Bootstrap.
+    if (needsLayout && !carried) update(now);
+    room.lift(raisedPiece(now));
     let moves = room.step(now);
     moves = moveCamera(passed) || moves;
-    draw();
-    if (moves || pull) wake();
+    draw(now);
+    if (tourButton.dataset.runs === "true" && !pull && !room.moves && !tourTimer) tourTimer = setTimeout(nextStop, TOUR_REST);
+    const isLively = !still.matches && isShown && (carried || hint);
+    if (moves || pull || needsLayout || isLively) wake();
+}
+
+// --- Hints in the room. They end with the first use. ---
+
+const canMove = (i) => i !== null && starts[i].length > 1;
+const isResting = () => !pull && !room.moves && tourButton.dataset.runs !== "true";
+
+function raisedPiece(now) {
+    if (carried) return carried.i;
+    if (!isResting()) return null;
+    if (canMove(near)) return near;
+    if (hint !== "piece" || chosen !== null) return null;
+    const time = (now - hintStart) % BECKON_TIME;
+    if (!still.matches && (time < 900 || time > 2100)) return null;
+    const most = Math.max(...starts.map(({ length }) => length));
+    return most > 1 ? starts.findLastIndex(({ length }) => length === most) : null;
+}
+
+function endHint(which) {
+    if (hint !== which) return;
+    hint = which === "wall" ? "piece" : null;
+    hintStart = performance.now();
+}
+
+// The arrow on the floor goes where the wall has more room.
+function wallArrow(now) {
+    if (hint !== "wall") return null;
+    const way = width > 980 ? -1 : 1;
+    const half = Math.min(70, width * 0.17);
+    const part = still.matches ? 0.5 : (now % 1700) / 1700;
+    const slid = 30 * part * part * (3 - 2 * part);
+    return { x: room.width / 2 - 18 - half - (way < 0 ? slid : 30 - slid), z: room.depth - 9, half, way, level: Math.min(1, 1.8 * Math.sin(Math.PI * part)) };
+}
+
+// What shines on the floor: the strips of a piece, the free ones beside it, and the outline where it would land.
+function floorMarks(now) {
+    const raised = raisedPiece(now);
+    const i = raised ?? chosen;
+    if (i === null) return null;
+    const at = breakpointAt(width);
+    const places = placesAt(pieces, at);
+    const row = room.stands.filter((_, k) => places[k].row === places[i].row).map(({ goal }) => goal);
+    const marks = { back: Math.min(...row.map(({ z }) => z)) - 10, front: Math.max(...row.map(({ z, depth }) => z + depth)) + 12, glow: Array(12).fill(0), offset: null, landing: null };
+    const light = (start, level) => {
+        for (let column = start; column < start + pieces[i].cols[at]; column++) marks.glow[column] = Math.max(marks.glow[column], level);
+    };
+    if (raised === null) {
+        light(places[i].start, 0.9);
+        marks.offset = { from: places[i].start - pieces[i].offset[at], start: places[i].start };
+        return marks;
+    }
+    const share = room.stands[i].y / LIFT;
+    const pulse = still.matches ? 0 : 0.1 * Math.sin(now / 240);
+    for (const start of starts[i]) light(start, share * (carried ? 0.62 + pulse : 0.34));
+    if (carried) {
+        const { goal } = room.stands[i];
+        marks.landing = { start: carried.landing, end: carried.landing + pieces[i].cols[at], back: goal.z - 8, front: goal.z + goal.depth + 10 };
+    } else light(places[i].start, 0.9 * share);
+    return marks;
 }
 
 function update(now) {
-    needsLayout = false;
-    room.place(layout.read(width), breakpointAt(width), now, hasNewClasses);
-    hasNewClasses = false;
+    const found = layout.read(width);
+    needsLayout = found.isLate;
+    room.place(found, width, now);
     writeWidth();
 }
 
 const freeArea = () => {
     const { clientWidth, clientHeight } = stage;
     const slim = clientWidth < clientHeight;
-    const top = slim ? 16 : clientHeight * 0.035;
-    return { width: clientWidth - (slim ? 20 : 90), height: clientHeight - top - (slim ? 244 : 124), top };
+    const top = purpose.offsetTop + purpose.offsetHeight + 6;
+    // On a phone the panel for the chosen piece lies below the room.
+    const under = slim && chosen !== null ? 244 : 122;
+    return { width: clientWidth - (slim ? 20 : 90), height: clientHeight - top - under, top };
 };
 
 // The camera follows softly, except on the first picture and after a new window size.
@@ -92,30 +160,17 @@ function moveCamera(passed) {
     return moves;
 }
 
-function picture() {
+function picture(now) {
     return {
         camera, width: room.width, depth: room.depth, stands: room.stands, lettering: letteringFor(room.width),
-        list: [...wallParts(room.width, room.depth), ...room.parts()], chosen: chosenColumns(),
+        list: [...wallParts(room.width, room.depth, isWallNear || wall.classList.contains("held")), ...room.parts()],
+        marks: floorMarks(now), arrow: wallArrow(now),
     };
 }
 
-function draw() {
-    painter.draw(picture());
+function draw(now) {
+    painter.draw(picture(now));
     placeControls();
-}
-
-// The columns of the chosen piece, read from where Bootstrap put it.
-function chosenColumns() {
-    if (chosen === null) return null;
-    const { goal } = room.stands[chosen];
-    const column = room.width / 12;
-    const gutter = 12;
-    const start = Math.round((goal.x - gutter) / column);
-    const at = breakpointAt(width);
-    return {
-        from: start - pieces[chosen].offset[at], start, end: start + pieces[chosen].cols[at],
-        back: goal.z - 10, front: goal.z + goal.depth + 10,
-    };
 }
 
 // --- Letters: the name on the back wall is set narrower or wider, like the room ---
@@ -178,15 +233,28 @@ const buttons = FURNITURE.map(({ name }, i) => {
     button.type = "button";
     button.className = "piece";
     button.innerHTML = '<span class="grip"></span>';
-    button.addEventListener("click", () => choose(i));
+    button.addEventListener("click", () => {
+        if (!wasCarried) choose(i);
+    });
     button.addEventListener("keydown", (event) => {
         const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
         if (!step) return;
         event.preventDefault();
         choose(i);
-        change(withOffset, pieces[i].offset[breakpointAt(width)] + step);
+        const at = breakpointAt(width);
+        const { start } = placesAt(pieces, at)[i];
+        const next = step > 0 ? starts[i].find((other) => other > start) : starts[i].findLast((other) => other < start);
+        if (next === undefined) return;
+        endHint("piece");
+        setPieces(withStart(pieces, i, at, next));
     });
-    button.addEventListener("pointerdown", (event) => dragPiece(event, i));
+    button.addEventListener("pointerdown", (event) => (event.target.className === "grip" ? stretchPiece(event, i) : carryPiece(event, i)));
+    button.addEventListener("pointerenter", ({ pointerType }) => {
+        if (pointerType === "mouse") setNear(i);
+    });
+    button.addEventListener("pointerleave", () => {
+        if (near === i) setNear(null);
+    });
     button.dataset.name = name;
     find(".pieces").append(button);
     return button;
@@ -211,9 +279,11 @@ function placeControls() {
             transform: `translate(${left}px, ${top}px)`, width: `${right - left}px`, height: `${bottom - top}px`, zIndex: Math.round(z + depth),
         });
     });
-    const edge = onStage(room.width + WALL.thick / 2, KNOB_HEIGHT, room.depth + APRON);
+    const handle = [HANDLE.low, (HANDLE.low + HANDLE.high) / 2, HANDLE.high].map((y) => onStage(room.width + WALL.thick / 2 + HANDLE.out, y, room.depth + APRON - HANDLE.back));
+    const edge = handle[1];
     const foot = onStage(room.width + WALL.thick, -16, room.depth + APRON);
-    const at = { x: Math.min(edge.x, stage.clientWidth - 34), y: edge.y };
+    const at = { x: Math.min(edge.x, stage.clientWidth - 30), y: edge.y };
+    wall.style.setProperty("--tall", `${handle[0].y - handle[2].y}px`);
     wall.style.transform = `translate(${at.x}px, ${at.y}px)`;
     find(".wall-label").style.transform = `translate(${Math.min(foot.x, stage.clientWidth - 14) - at.x}px, ${foot.y - at.y + 10}px)`;
 }
@@ -251,25 +321,35 @@ wall.addEventListener("pointerdown", (event) => {
     if (event.button) return;
     endTour();
     pull = null;
+    setNear(null);
     wall.setPointerCapture(event.pointerId);
     wall.classList.add("held");
     const startWidth = width;
     // On a phone the camera comes close, and a short way of the hand has to be enough.
-    const pixels = Math.max(0.4, pixelsAt(room.depth + APRON, KNOB_HEIGHT));
+    const pixels = Math.max(0.4, pixelsAt(room.depth + APRON - HANDLE.back, (HANDLE.low + HANDLE.high) / 2));
     const move = ({ clientX }) => {
         // Both walls move, so the room grows by twice the way of the hand.
         width = startWidth + (2 * (clientX - event.clientX)) / pixels;
         width = Math.min(WIDEST, Math.max(NARROWEST, width));
+        if (Math.abs(width - startWidth) > 20) endHint("wall");
         needsLayout = true;
         wake();
     };
     const end = () => {
         wall.classList.remove("held");
         wall.removeEventListener("pointermove", move);
+        wake();
     };
     wall.addEventListener("pointermove", move);
     wall.addEventListener("lostpointercapture", end, { once: true });
 });
+
+for (const [type, isNear] of [["pointerenter", true], ["pointerleave", false]]) {
+    wall.addEventListener(type, ({ pointerType }) => {
+        isWallNear = isNear && pointerType === "mouse";
+        wake();
+    });
+}
 
 wall.addEventListener("keydown", (event) => {
     const at = breakpointAt(width);
@@ -280,6 +360,7 @@ wall.addEventListener("keydown", (event) => {
     if (!(event.key in goals)) return;
     event.preventDefault();
     endTour();
+    endHint("wall");
     pull = null;
     width = Math.min(WIDEST, Math.max(NARROWEST, Math.round(goals[event.key])));
     needsLayout = true;
@@ -294,28 +375,35 @@ BREAKPOINTS.forEach(({ name }, i) => {
     button.textContent = name;
     button.addEventListener("click", () => {
         endTour();
+        endHint("wall");
         goTo(STOPS[i], 700);
     });
     find(".widths").append(button);
 });
 
-// --- The tour: the wall goes through all widths once ---
+// --- "Play": the wall goes through all widths once ---
 
 function startTour() {
     const ways = STOPS.toReversed().slice(1);
     tour = width > 1000 ? [...ways, 870, WIDEST] : [660, 870, 1090, 1290, WIDEST, 870, 390];
+    endHint("wall");
+    choose(null);
     writeTour(true);
     nextStop();
 }
 
 function nextStop() {
-    goTo(tour.shift(), TOUR_TIME);
+    tourTimer = 0;
+    if (tour.length) goTo(tour.shift(), TOUR_TIME);
+    else endTour();
 }
 
 function endTour() {
     clearTimeout(tourTimer);
+    tourTimer = 0;
     tour = [];
     writeTour(false);
+    wake();
 }
 
 function writeTour(runs) {
@@ -350,17 +438,68 @@ function setPieces(next) {
     if (markupOf(next) === markupOf(pieces)) return;
     pieces = next;
     layout.setPieces(pieces);
-    hasNewClasses = true;
     needsLayout = true;
     writeClasses();
     wake();
 }
 
-// The hand on the piece changes the offset, the hand on its right edge the columns.
-function dragPiece(event, i) {
+function setNear(i) {
+    near = i;
+    wake();
+}
+
+// The piece follows the hand as far as its row is free, and goes to the nearest column when it is let go.
+let wasCarried = false;
+function carryPiece(event, i) {
     if (event.button) return;
     const button = buttons[i];
-    const isWidth = event.target.className === "grip";
+    endTour();
+    pull = null;
+    const at = breakpointAt(width);
+    const options = starts[i];
+    const { start } = placesAt(pieces, at)[i];
+    const column = (pixelsAt(room.stands[i].z + room.stands[i].depth) * room.width) / 12;
+    button.setPointerCapture(event.pointerId);
+    wasCarried = false;
+    setNear(i);
+    const move = ({ clientX }) => {
+        if (!carried) {
+            if (options.length < 2 || room.moves || Math.abs(clientX - event.clientX) < 6) return;
+            choose(null);
+            carried = { i, landing: start };
+            button.classList.add("carried");
+        }
+        const col = Math.min(options.at(-1), Math.max(options[0], start + (clientX - event.clientX) / column));
+        carried.landing = options.reduce((a, b) => (Math.abs(b - col) < Math.abs(a - col) ? b : a));
+        room.carry(i, col);
+        wake();
+    };
+    const cancel = () => {
+        if (carried) carried.landing = start;
+    };
+    button.addEventListener("pointermove", move);
+    button.addEventListener("pointercancel", cancel);
+    button.addEventListener("lostpointercapture", () => {
+        button.removeEventListener("pointermove", move);
+        button.removeEventListener("pointercancel", cancel);
+        if (event.pointerType !== "mouse") setNear(null);
+        if (!carried) return;
+        const { landing } = carried;
+        carried = null;
+        button.classList.remove("carried");
+        wasCarried = true;       // the click that follows is no choice
+        setTimeout(() => { wasCarried = false; });
+        endHint("piece");
+        setPieces(withStart(pieces, i, at, landing));
+        needsLayout = true;
+        wake();
+    }, { once: true });
+}
+
+// The hand on the right edge changes the columns.
+function stretchPiece(event, i) {
+    if (event.button) return;
+    const button = buttons[i];
     const at = breakpointAt(width);
     const before = pieces[i];
     const start = event.clientX;
@@ -370,10 +509,7 @@ function dragPiece(event, i) {
     button.setPointerCapture(event.pointerId);
     const move = ({ clientX }) => {
         const steps = Math.round((clientX - start) / column);
-        if (!steps && chosen !== i) return;
-        choose(i);
-        const next = isWidth ? withColumns(before, at, before.cols[at] + steps) : withOffset(before, at, before.offset[at] + steps);
-        setPieces(pieces.with(i, next));
+        setPieces(pieces.with(i, withColumns(before, at, before.cols[at] + steps)));
     };
     button.addEventListener("pointermove", move);
     button.addEventListener("lostpointercapture", () => button.removeEventListener("pointermove", move), { once: true });
@@ -396,10 +532,12 @@ addEventListener("keydown", (event) => {
 
 function writeClasses() {
     const at = breakpointAt(width);
+    starts = pieces.map((_, i) => startsFor(pieces, i, at));
     pieces.forEach((piece, i) => {
         const offset = piece.offset[at] ? `, offset ${piece.offset[at]}` : "";
         buttons[i].setAttribute("aria-label", `${piece.name}, ${piece.cols[at]} of 12 columns${offset}`);
         buttons[i].setAttribute("aria-pressed", chosen === i);
+        buttons[i].classList.toggle("movable", starts[i].length > 1);
     });
     if (chosen !== null) {
         const piece = pieces[chosen];
@@ -492,7 +630,7 @@ function resize() {
     canvas.height = Math.round(stage.clientHeight * sharp);
     last = performance.now();
     moveCamera(0);
-    draw();
+    draw(last);
     wake();
 }
 
@@ -502,7 +640,7 @@ async function start() {
     extremes = [WIDEST, 390].map((edge) => layout.read(edge));
     await Promise.race([font, new Promise((done) => setTimeout(done, 1200))]);
 
-    room = createRoom(pieces, { get still() { return still.matches; } });
+    room = createRoom(pieces, still);
     measureTitle();
     openPainter();
     const now = performance.now();
@@ -510,7 +648,7 @@ async function start() {
     room.step(now);
     paint();
     resize();
-    if (painter.isTooSlow(picture())) {
+    if (painter.isTooSlow(picture(now))) {
         openFlat();
         camera = null;
         paint();
@@ -523,8 +661,11 @@ async function start() {
         wake();
     });
     canvas.addEventListener("pointerdown", () => choose(null));
-    writeTour(false);
-    if (!still.matches) tourTimer = setTimeout(startTour, 1200);
+    // Nothing moves that nobody sees.
+    new IntersectionObserver(([{ isIntersecting }]) => {
+        isShown = isIntersecting;
+        wake();
+    }).observe(stage);
 }
 
 start();

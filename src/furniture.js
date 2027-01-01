@@ -2,7 +2,7 @@
 // A piece is a list of parts. x runs to the right, y up, z to the front, all in px from the left back corner.
 
 const PAINT = {
-    white: "#fff3ea", cobalt: "#2446c8", navy: "#16297c", mustard: "#f5b21a", amber: "#d98d0b", ink: "#2b1020",
+    white: "#fff3ea", cobalt: "#2446c8", navy: "#16297c", mustard: "#f5b21a", ink: "#2b1020",
     leaf: "#1d7a4c", leafLight: "#36a05c", wood: "#8c4a25", red: "#d8321f", sky: "#8fc7ee", fur: "#33262b", face: "#5a464e", shade: "#ffdf9a",
 };
 const BOOKS = [PAINT.cobalt, PAINT.mustard, PAINT.red, PAINT.white, PAINT.leaf, PAINT.sky, PAINT.ink];
@@ -127,22 +127,6 @@ const BUILD = {
         });
     },
 
-    armchair(width, depth) {
-        return evenly(howMany(width, 290), width, (x, room) => {
-            const w = Math.min(room - 2, 250);
-            const arm = Math.min(38, w * 0.2);
-            const d = depth - 14;
-            return [
-                box(x, 14, d / 2, w - 8, 34, d - 10, PAINT.amber, { radius: 14 }),
-                box(x, 24, 26, w - 6, 104, 42, PAINT.mustard, { radius: 21, turn: [-0.08, 0, 0] }),
-                box(x - w / 2 + arm / 2, 16, d / 2 + 4, arm, 64, d - 10, PAINT.mustard, { radius: 19 }),
-                box(x + w / 2 - arm / 2, 16, d / 2 + 4, arm, 64, d - 10, PAINT.mustard, { radius: 19 }),
-                box(x, 40, d / 2 + 16, w - 2 * arm, 26, d - 42, PAINT.mustard, { radius: 12 }),
-                ...[-1, 1].flatMap((side) => [20, d - 18].map((z) => round(x + side * (w / 2 - 20), 0, z, 9, 18, 9, PAINT.wood, { taper: 1.3 }))),
-            ];
-        });
-    },
-
     table(width, depth) {
         const middle = depth / 2 - 8;
         const chairs = howMany(width - 40, 92);
@@ -196,5 +180,5 @@ function buildPiece(id, width, depth) {
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { buildPiece };
+    module.exports = { buildPiece, box, round };
 }

@@ -115,11 +115,13 @@ const PLANE_FRAGMENT = `#version 300 es
     uniform int kind;
     uniform vec3 pageColor;
     uniform vec2 room;            // width and depth of the floor
-    uniform float furnitureEnd;
-    uniform vec4 feet[8];         // left, right, back, front of each piece
-    uniform float lifted[8];
-    uniform vec4 chosen;          // first column, offset, end, and how strong it shines
-    uniform vec2 chosenRow;
+    uniform vec4 feet[${FURNITURE.length}];         // left, right, back, front of each piece
+    uniform float lifted[${FURNITURE.length}];
+    uniform vec2 row;             // back and front of the strips that shine
+    uniform float glow[12];
+    uniform vec2 offset;          // the columns that an offset leaves free
+    uniform vec4 landing;         // first column, end, back and front of the place where a piece would land
+    uniform vec4 arrow;           // x and z of its middle, half its length with the direction, and how strong it is
     uniform sampler2D letters, numbers;
     ${LIGHT}
 
@@ -143,14 +145,24 @@ const PLANE_FRAGMENT = `#version 300 es
         float line = min(fract(column), 1.0 - fract(column)) * room.x / 12.0;
         color *= 1.0 - 0.35 * (1.0 - smoothstep(0.4, 1.4 + soft * 20.0, line));
 
-        if (chosen.w > 0.0 && place.z > chosenRow.x && place.z < chosenRow.y && column > chosen.x && column < chosen.z) {
-            vec3 mark = vec3(1.0, 0.60, 0.22);
+        vec3 mark = vec3(1.0, 0.60, 0.22);
+        if (place.z > row.x && place.z < row.y) {
             float stripes = smoothstep(0.4, 0.6, abs(fract((place.x + place.z) / 26.0) - 0.5) * 2.0);
-            color = mix(color, mark, chosen.w * (column < chosen.y ? 0.55 * stripes : 0.9));
+            color = mix(color, mark, column > offset.x && column < offset.y ? 0.55 * stripes : glow[int(index)]);
         }
+        if (landing.w > 0.0) {
+            vec2 inside = vec2(min(column - landing.x, landing.y - column) * room.x / 12.0, min(place.z - landing.z, landing.w - place.z));
+            float edge = min(inside.x, inside.y);
+            color = mix(color, vec3(1.0, 0.90, 0.80), smoothstep(0.0, 1.5, edge) * (1.0 - smoothstep(6.0, 7.5, edge)));
+        }
+        vec2 tip = vec2((place.x - arrow.x) * sign(arrow.z), abs(place.z - arrow.y));
+        float half_ = abs(arrow.z);
+        float shaft = max(tip.y - 5.5, abs(tip.x + 10.0) - half_ + 10.0);
+        float head = max(tip.y - (half_ - tip.x) * 0.72, half_ - 28.0 - tip.x);
+        color = mix(color, vec3(1.0, 0.72, 0.24), arrow.w * (1.0 - smoothstep(-0.8, 0.8, min(shaft, head))));
 
         // The numbers stand in front of the furniture.
-        vec2 cell = vec2((fract(column) - 0.5) * room.x / 12.0, place.z - furnitureEnd - ${(APRON / 2).toFixed(1)});
+        vec2 cell = vec2((fract(column) - 0.5) * room.x / 12.0, place.z - room.y + ${NUMBERS.toFixed(1)});
         float tall = min(38.0, room.x / 12.0 * 0.95);
         vec2 onSign = cell / tall + 0.5;
         if (onSign.x > 0.0 && onSign.x < 1.0 && onSign.y > 0.0 && onSign.y < 1.0) {
@@ -159,7 +171,7 @@ const PLANE_FRAGMENT = `#version 300 es
         }
 
         float open = 1.0;
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < ${FURNITURE.length}; i++) {
             vec2 middle = vec2(feet[i].x + feet[i].y, feet[i].z + feet[i].w) * 0.5;
             vec2 reach = vec2(feet[i].y - feet[i].x, feet[i].w - feet[i].z) * 0.5;
             float far = length(max(abs(place.xz - middle) - reach + 8.0, 0.0));
@@ -230,7 +242,7 @@ function drawWithWebgl(canvas, { pageColor }) {
     const page = toLinear(pageColor).map((value) => value ** (1 / 2.2));
 
     function draw(picture) {
-        const { camera, list, width, depth, stands, lettering, chosen } = picture;
+        const { camera, list, width, depth, stands, lettering, marks, arrow } = picture;
         for (const name of ["box", "round"]) fillShape(gl, shapes[name], list.filter(({ shape }) => shape === name));
         const sunView = viewFromSun(width, depth);
 
@@ -272,11 +284,14 @@ function drawWithWebgl(canvas, { pageColor }) {
         };
         gl.uniform3f(planes.at("pageColor"), ...page);
         gl.uniform2f(planes.at("room"), width, long);
-        gl.uniform1f(planes.at("furnitureEnd"), depth);
         gl.uniform4fv(planes.at("feet"), stands.flatMap(({ x, z, width: w, depth: d }) => [x - width / 2, x + w - width / 2, z, z + d]));
         gl.uniform1fv(planes.at("lifted"), stands.map(({ y }) => y));
-        gl.uniform4f(planes.at("chosen"), ...(chosen ? [chosen.from, chosen.start, chosen.end, 1] : [0, 0, 0, 0]));
-        gl.uniform2f(planes.at("chosenRow"), ...(chosen ? [chosen.back, chosen.front] : [0, 0]));
+        gl.uniform2f(planes.at("row"), marks?.back ?? 0, marks?.front ?? 0);
+        gl.uniform1fv(planes.at("glow"), marks?.glow ?? Array(12).fill(0));
+        gl.uniform2f(planes.at("offset"), marks?.offset?.from ?? 0, marks?.offset?.start ?? 0);
+        const { landing } = marks ?? {};
+        gl.uniform4f(planes.at("landing"), ...(landing ? [landing.start, landing.end, landing.back, landing.front] : [0, 0, 0, 0]));
+        gl.uniform4f(planes.at("arrow"), ...(arrow ? [arrow.x, arrow.z, arrow.half * arrow.way, arrow.level] : [0, 0, 1, 0]));
         gl.uniform1i(planes.at("letters"), 1);
         gl.uniform1i(planes.at("numbers"), 2);
         plane(2, [-width / 2, 0, 0], [width, 0, 0], [0, 0, long]);
