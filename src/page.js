@@ -133,7 +133,7 @@ function update(now) {
 const freeArea = () => {
     const { clientWidth, clientHeight } = stage;
     const slim = clientWidth < clientHeight;
-    const top = purpose.offsetTop + purpose.offsetHeight + 6;
+    const top = purpose.offsetTop + purpose.offsetHeight + 40;
     // On a phone the panel for the chosen piece lies below the room.
     const under = slim && chosen !== null ? 244 : 122;
     return { width: clientWidth - (slim ? 20 : 90), height: clientHeight - top - under, top };
